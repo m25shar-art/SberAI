@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SberAI — панель управления</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#131b30;--line:#263451;--text:#edf3ff;--muted:#9eacc6;--blue:#79a8ff;--green:#67d7a0}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 20% 0%,#1b2a4c 0,transparent 45%),var(--bg);color:var(--text);font:15px/1.5 Inter,Segoe UI,Arial,sans-serif}
+main{max-width:900px;margin:42px auto;padding:0 20px}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}
+h1{font-size:28px;margin:0;letter-spacing:-.7px}.sub{color:var(--muted);margin-top:4px}.pill{border:1px solid var(--line);padding:6px 11px;border-radius:99px;color:var(--green);font-size:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.card{background:rgba(19,27,48,.94);border:1px solid var(--line);border-radius:16px;padding:20px;min-width:0}
+h2{font-size:16px;margin:0 0 14px}label{display:block;color:var(--muted);font-size:13px;margin:14px 0 6px}
+input,textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:#0d1528;color:var(--text);padding:11px 12px;font:inherit;outline:none}
+textarea{min-height:145px;resize:vertical}input:focus,textarea:focus{border-color:var(--blue)}
+button{border:0;border-radius:10px;padding:10px 14px;background:var(--blue);color:#071226;font-weight:700;cursor:pointer;margin:12px 8px 0 0}
+button.secondary{background:#263653;color:var(--text)}.wide{grid-column:1/-1}.muted{color:var(--muted);font-size:13px}.events{max-height:260px;overflow:auto}.event{padding:9px 0;border-bottom:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}.event time{color:var(--muted);display:block;font-size:11px}
+#status{margin-top:12px;color:var(--green);min-height:22px}.login{max-width:440px;margin:12vh auto}.hidden{display:none}
+@media(max-width:680px){.grid{grid-template-columns:1fr}.wide{grid-column:auto}.top{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<main>
+  <header class="top"><div><h1>SberAI</h1><div class="sub">Панель управления голосовым ассистентом</div></div><span class="pill">VERSION 2.0</span></header>
+  <section class="card login" id="login">
+    <h2>Вход администратора</h2><label for="password">Пароль ADMIN_PASSWORD</label>
+    <input id="password" type="password" autocomplete="current-password" placeholder="Пароль панели">
+    <button id="loginBtn">Войти</button><div class="muted">Пароль не сохраняется в браузере.</div><div id="loginStatus"></div>
+  </section>
+  <section id="app" class="grid hidden">
+    <div class="card">
+      <h2>Подключение</h2><div id="connection" class="muted">Проверка…</div>
+      <label for="model">ID модели AITunnel</label><input id="model" placeholder="qwen3.7-flash">
+      <button id="testBtn" class="secondary">Проверить AITunnel</button>
+    </div>
+    <div class="card">
+      <h2>Системный промпт</h2><label for="prompt">Инструкция для ассистента</label>
+      <textarea id="prompt"></textarea><button id="saveBtn">Сохранить настройки</button>
+    </div>
+    <div class="card wide"><h2>Последние события</h2><div id="events" class="events muted">Событий пока нет.</div></div>
+    <div class="wide muted">API-ключ хранится только в переменных окружения Render и не показывается в панели.</div>
+  </section>
+  <div id="status"></div>
+</main>
+<script>
+let adminPassword="";
+const $=id=>document.getElementById(id);
+async function api(path,body){
+ const r=await fetch(path,{method:body===undefined?"GET":"POST",headers:{"Content-Type":"application/json","x-admin-password":adminPassword},body:body===undefined?undefined:JSON.stringify(body)});
+ const data=await r.json().catch(()=>({error:"Некорректный ответ сервера"}));
+ if(!r.ok)throw new Error(data.error||`HTTP ${r.status}`);return data;
+}
+function showEvents(items){$("events").innerHTML="";if(!items.length){$("events").textContent="Событий пока нет.";return}
+ for(const e of items){const d=document.createElement("div");d.className="event";const t=document.createElement("time");t.textContent=new Date(e.at).toLocaleString();const s=document.createElement("span");s.textContent=`${e.type}: ${e.detail}`;d.append(t,s);$("events").append(d)}
+}
+async function load(){const d=await api("/api/admin/status");$("login").classList.add("hidden");$("app").classList.remove("hidden");
+ $("model").value=d.model||"";$("prompt").value=d.systemPrompt||"";$("connection").textContent=d.apiKeyConfigured?"API-ключ задан":"API-ключ не задан в Render";
+ showEvents(d.events||[])}
+$("loginBtn").onclick=async()=>{adminPassword=$("password").value;try{await load();$("loginStatus").textContent=""}catch(e){$("loginStatus").textContent=e.message;adminPassword=""}};
+$("saveBtn").onclick=async()=>{try{await api("/api/admin/settings",{model:$("model").value,systemPrompt:$("prompt").value});$("status").textContent="Настройки сохранены."}catch(e){$("status").textContent=e.message}};
+$("testBtn").onclick=async()=>{ $("status").textContent="Проверяем…";try{const d=await api("/api/admin/test-ai",{});$("status").textContent="Успешно: "+d.answer;const s=await api("/api/admin/status");showEvents(s.events||[])}catch(e){$("status").textContent="Ошибка: "+e.message}};
+</script>
+</body></html>
