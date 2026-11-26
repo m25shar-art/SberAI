@@ -52,6 +52,7 @@ app.post("/api/admin/test-ai", adminAuth, async (_req, res) => {
     res.status(502).json({ ok: false, error: error.message });
   }
 });
+app.post("/", handleSmartApp);
 app.post("/api/hook", handleSmartApp);
 
 const port = Number(process.env.PORT || 3000);
